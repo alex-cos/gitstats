@@ -1,6 +1,6 @@
 # gitstats
 
-[![Go Version](https://img.shields.io/badge/Go-1.25%2B-blue)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.26%2B-blue)](https://go.dev/)
 [![Test Status](https://github.com/alex-cos/gitstats/actions/workflows/test.yml/badge.svg)](https://github.com/alex-cos/gitstats/actions/workflows/test.yml)
 [![Lint Status](https://github.com/alex-cos/gitstats/actions/workflows/lint.yml/badge.svg)](https://github.com/alex-cos/gitstats/actions/workflows/lint.yml)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
@@ -110,7 +110,7 @@ The following paths are excluded from file counts by default:
 
 ### Prerequisites
 
-- Go 1.25+
+- Go 1.26+
 - [golangci-lint](https://golangci-lint.run/) (for linting)
 
 ### Makefile targets
