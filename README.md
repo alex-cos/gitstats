@@ -30,10 +30,16 @@ gitstats [command] [options]
 | `--path` | `-p` | Path to a local Git repository. Defaults to current directory. |
 | `--url` | `-u` | URL of a remote Git repository to clone. Cannot be used with `--path`. |
 | `--author` | `-a` | Filter commits by author name (case-insensitive). |
+| `--branch` | `-b` | Read the history of a branch, tag or commit instead of the current one. |
+| `--all` | | Read the history of every local branch, remote branch and tag. Cannot be used with `--branch`. |
 | `--since` | `--after` | Include commits after this date (format: `2006-01-02` or `2006/01/02`). |
 | `--until` | `--before` | Include commits up to and including this date (format: `2006-01-02` or `2006/01/02`). |
 | `--sort` | `-s` | Sort direction: `asc` (default) or `desc`. Any other value is rejected. |
 | `--version` | | Show version and build date. |
+
+`--branch` and `--all` do not apply to the `tags` command. With `--all`, a commit
+shared by several branches is counted once, but a rebased or squashed copy is a
+different commit and is counted as well.
 
 ### Commands
 

@@ -59,6 +59,15 @@ func newApp() *cli.Command {
 				Aliases:  []string{"a"},
 				Required: false,
 			},
+			&cli.StringFlag{
+				Name:    "branch",
+				Usage:   "read the history of this branch, tag or commit (not used by tags)",
+				Aliases: []string{"b"},
+			},
+			&cli.BoolFlag{
+				Name:  "all",
+				Usage: "read the history of every branch and tag (not with --branch; not used by tags)",
+			},
 			&cli.TimestampFlag{
 				Name:     "since",
 				Usage:    "only count the commits from this day on (YYYY-MM-DD)",

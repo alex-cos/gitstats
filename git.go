@@ -56,23 +56,37 @@ func Repository(path, url string) (*git.Repository, error) {
 	return repo, nil
 }
 
-// RetrieveCommits lists the history of HEAD. Computing the file statistics is by
-// far the slowest part: without withStats, FileStats is left empty.
-func RetrieveCommits(
-	repo *git.Repository,
-	author string,
-	since, until *time.Time,
-	withStats bool,
-) (Commits, error) {
-	ref, err := repo.Head()
-	if errors.Is(err, plumbing.ErrReferenceNotFound) {
-		return nil, fmt.Errorf("the repository has no commit on its current branch: %w", err)
+// Selection chooses the commits to analyse.
+type Selection struct {
+	// Author keeps the commits of this lower case name only, if not empty.
+	Author string
+	// Branch is the branch, tag or commit whose history is read instead of the
+	// one of HEAD.
+	Branch string
+	// All reads the history of every branch and tag.
+	All   bool
+	Since *time.Time
+	Until *time.Time
+	// WithStats computes the file statistics, by far the slowest part. Without
+	// it, FileStats is left empty.
+	WithStats bool
+}
+
+// includes tells whether a commit of the history passes the filters.
+func (sel Selection) includes(c *object.Commit) bool {
+	if sel.Since != nil && c.Committer.When.Before(*sel.Since) {
+		return false
 	}
-	if err != nil {
-		return nil, err
+	if sel.Until != nil && c.Committer.When.After(*sel.Until) {
+		return false
 	}
 
-	head, err := repo.CommitObject(ref.Hash())
+	return sel.Author == "" || sel.Author == strings.ToLower(c.Author.Name)
+}
+
+// RetrieveCommits lists the selected commits, oldest first.
+func RetrieveCommits(repo *git.Repository, sel Selection) (Commits, error) {
+	tips, err := startingPoints(repo, sel)
 	if err != nil {
 		return nil, err
 	}
@@ -81,21 +95,17 @@ func RetrieveCommits(
 		return nil, err
 	}
 
-	// Same walk as repo.Log, which fails on the absent parents of a shallow clone.
-	cIter := object.NewCommitPreorderIter(head, nil, missing)
-	if since != nil || until != nil {
-		cIter = object.NewCommitLimitIterFromIter(cIter, object.LogLimitOptions{Since: since, Until: until})
-	}
-
 	commits := Commits{}
 	incomplete := false
-	err = cIter.ForEach(func(c *object.Commit) error {
-		authorName := strings.ToLower(c.Author.Name)
-		if author != "" && author != authorName {
+	// Shared by the walks, so that common history is read and listed once.
+	seen := map[plumbing.Hash]bool{}
+	collect := func(c *object.Commit) error {
+		seen[c.Hash] = true
+		if !sel.includes(c) {
 			return nil
 		}
 		var stats FileStats
-		if withStats {
+		if sel.WithStats {
 			computed, known, err := fileStats(c, missing)
 			if err != nil {
 				return err
@@ -105,16 +115,21 @@ func RetrieveCommits(
 		}
 		commits = append(commits, &Commit{
 			When:      c.Author.When,
-			Who:       authorName,
+			Who:       strings.ToLower(c.Author.Name),
 			Email:     strings.ToLower(c.Author.Email),
 			ID:        c.ID().String(),
 			Message:   c.Message,
 			FileStats: stats,
 		})
 		return nil
-	})
-	if err != nil {
-		return nil, err
+	}
+	for _, tip := range tips {
+		// Unlike repo.Log, this walk copes with the absent parents of a shallow
+		// clone.
+		err = object.NewCommitPreorderIter(tip, seen, missing).ForEach(collect)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	sort.Slice(commits, func(i, j int) bool {
@@ -127,6 +142,96 @@ func RetrieveCommits(
 	}
 
 	return commits, nil
+}
+
+// startingPoints lists the commits the history is walked from.
+func startingPoints(repo *git.Repository, sel Selection) ([]*object.Commit, error) {
+	switch {
+	case sel.All && sel.Branch != "":
+		return nil, errors.New("--branch and --all cannot be used together")
+	case sel.All:
+		return allTips(repo)
+	case sel.Branch != "":
+		commit, err := revisionCommit(repo, sel.Branch)
+		if err != nil {
+			return nil, err
+		}
+		return []*object.Commit{commit}, nil
+	}
+
+	ref, err := repo.Head()
+	if errors.Is(err, plumbing.ErrReferenceNotFound) {
+		return nil, fmt.Errorf("the repository has no commit on its current branch: %w", err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	head, err := repo.CommitObject(ref.Hash())
+	if err != nil {
+		return nil, err
+	}
+
+	return []*object.Commit{head}, nil
+}
+
+// revisionCommit finds the commit of a branch, tag or commit name. A branch that
+// only exists on origin, as most do after a clone, can be named without it.
+func revisionCommit(repo *git.Repository, name string) (*object.Commit, error) {
+	hash, err := repo.ResolveRevision(plumbing.Revision(name))
+	if errors.Is(err, plumbing.ErrReferenceNotFound) {
+		hash, err = repo.ResolveRevision(plumbing.Revision("origin/" + name))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("unknown branch '%s': %w", name, err)
+	}
+
+	return repo.CommitObject(*hash)
+}
+
+// allTips lists the commits of HEAD, of the local and remote branches and of the
+// tags.
+func allTips(repo *git.Repository) ([]*object.Commit, error) {
+	hashes := []plumbing.Hash{}
+	head, err := repo.Head()
+	switch {
+	case err == nil:
+		hashes = append(hashes, head.Hash())
+	case !errors.Is(err, plumbing.ErrReferenceNotFound):
+		return nil, err
+	}
+
+	refs, err := repo.References()
+	if err != nil {
+		return nil, err
+	}
+	err = refs.ForEach(func(ref *plumbing.Reference) error {
+		name := ref.Name()
+		// Symbolic references, such as origin/HEAD, only repeat another one.
+		if ref.Type() == plumbing.HashReference &&
+			(name.IsBranch() || name.IsRemote() || name.IsTag()) {
+			hashes = append(hashes, ref.Hash())
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	tips := []*object.Commit{}
+	for _, hash := range hashes {
+		commit, found, err := taggedCommit(repo, hash)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			tips = append(tips, commit)
+		}
+	}
+	if len(tips) == 0 {
+		return nil, errors.New("the repository has no commit")
+	}
+
+	return tips, nil
 }
 
 // missingParents lists the parents a shallow clone does not hold.

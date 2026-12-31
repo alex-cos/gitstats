@@ -64,7 +64,7 @@ func TestRetrieveCommitsOfEmptyRepository(t *testing.T) {
 
 	r := newTestRepo(t)
 
-	_, err := RetrieveCommits(r.repo, "", nil, nil, true)
+	_, err := RetrieveCommits(r.repo, Selection{WithStats: true})
 
 	assert.ErrorContains(t, err, "no commit")
 }

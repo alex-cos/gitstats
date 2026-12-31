@@ -12,19 +12,31 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
+// loadCommits reads the commits selected on the command line.
+func loadCommits(cmd *cli.Command, withStats bool) (Commits, error) {
+	repo, err := Repository(cmd.String("path"), cmd.String("url"))
+	if err != nil {
+		return nil, err
+	}
+	since, until := parseTimes(cmd)
+
+	return RetrieveCommits(repo, Selection{
+		Author:    strings.ToLower(cmd.String("author")),
+		Branch:    cmd.String("branch"),
+		All:       cmd.Bool("all"),
+		Since:     since,
+		Until:     until,
+		WithStats: withStats,
+	})
+}
+
 func cmdListCommits(flags []cli.Flag) *cli.Command {
 	return &cli.Command{
 		Name:      "commits",
 		Usage:     "list all commits",
 		UsageText: "gitstats commits <options>",
 		Action: func(c context.Context, cmd *cli.Command) error {
-			repo, err := Repository(cmd.String("path"), cmd.String("url"))
-			if err != nil {
-				return err
-			}
-			author := strings.ToLower(cmd.String("author"))
-			s, u := parseTimes(cmd)
-			commits, err := RetrieveCommits(repo, author, s, u, true)
+			commits, err := loadCommits(cmd, true)
 			if err != nil {
 				return err
 			}
@@ -43,13 +55,7 @@ func cmdByDay(flags []cli.Flag) *cli.Command {
 		Usage:     "aggregate git statistics by day",
 		UsageText: "gitstats day <options>",
 		Action: func(c context.Context, cmd *cli.Command) error {
-			repo, err := Repository(cmd.String("path"), cmd.String("url"))
-			if err != nil {
-				return err
-			}
-			author := strings.ToLower(cmd.String("author"))
-			s, u := parseTimes(cmd)
-			commits, err := RetrieveCommits(repo, author, s, u, true)
+			commits, err := loadCommits(cmd, true)
 			if err != nil {
 				return err
 			}
@@ -69,13 +75,7 @@ func cmdByAuthor(flags []cli.Flag) *cli.Command {
 		Usage:     "aggregate git statistics by author",
 		UsageText: "gitstats author <options>",
 		Action: func(c context.Context, cmd *cli.Command) error {
-			repo, err := Repository(cmd.String("path"), cmd.String("url"))
-			if err != nil {
-				return err
-			}
-			author := strings.ToLower(cmd.String("author"))
-			s, u := parseTimes(cmd)
-			commits, err := RetrieveCommits(repo, author, s, u, true)
+			commits, err := loadCommits(cmd, true)
 			if err != nil {
 				return err
 			}
@@ -135,13 +135,7 @@ func heatMapData(cmd *cli.Command) (*Statistics, func(*Statistic) string, error)
 	if err != nil {
 		return nil, nil, err
 	}
-	repo, err := Repository(cmd.String("path"), cmd.String("url"))
-	if err != nil {
-		return nil, nil, err
-	}
-	author := strings.ToLower(cmd.String("author"))
-	s, u := parseTimes(cmd)
-	commits, err := RetrieveCommits(repo, author, s, u, withStats)
+	commits, err := loadCommits(cmd, withStats)
 	if err != nil {
 		return nil, nil, err
 	}

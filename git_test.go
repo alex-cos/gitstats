@@ -87,7 +87,7 @@ func TestRetrieveCommitsDoesNotCountMergeChanges(t *testing.T) {
 	// The merge brings the 100 lines of the feature branch back.
 	r.commit("feature", 100, main, feature)
 
-	commits, err := RetrieveCommits(r.repo, "", nil, nil, true)
+	commits, err := RetrieveCommits(r.repo, Selection{WithStats: true})
 	require.NoError(t, err)
 
 	assert.Len(t, commits, 4)
@@ -112,11 +112,11 @@ func TestRetrieveCommitsSkipsUnusedStats(t *testing.T) {
 	repo, err := Repository(r.dir, "")
 	require.NoError(t, err)
 
-	commits, err := RetrieveCommits(repo, "", nil, nil, false)
+	commits, err := RetrieveCommits(repo, Selection{})
 	require.NoError(t, err, "without statistics")
 	assert.Len(t, commits, 2)
 
-	commits, err = RetrieveCommits(repo, "test", nil, nil, true)
+	commits, err = RetrieveCommits(repo, Selection{Author: "test", WithStats: true})
 	require.NoError(t, err, "for one author")
 	assert.Equal(t, 1, additions(commits))
 }
@@ -176,7 +176,7 @@ func TestRepositoryLinkedWorktree(t *testing.T) {
 
 	repo, err := Repository(worktree, "")
 	require.NoError(t, err)
-	commits, err := RetrieveCommits(repo, "", nil, nil, true)
+	commits, err := RetrieveCommits(repo, Selection{WithStats: true})
 	require.NoError(t, err)
 
 	assert.Len(t, commits, 1)
@@ -196,7 +196,7 @@ func TestRetrieveCommitsShallowClone(t *testing.T) {
 	repo, err := Repository(r.dir, "")
 	require.NoError(t, err)
 
-	commits, err := RetrieveCommits(repo, "", nil, nil, true)
+	commits, err := RetrieveCommits(repo, Selection{WithStats: true})
 	require.NoError(t, err)
 
 	assert.Len(t, commits, 2)
