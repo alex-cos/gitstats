@@ -33,14 +33,27 @@ func remoteRepo(url string) (*git.Repository, error) {
 	return repo, nil
 }
 
+// Repository opens the repository at path, or clones the one at url. Without
+// either, it opens the one of the current directory.
 func Repository(path, url string) (*git.Repository, error) {
-	if path != "" {
-		return localRepo(path)
+	if path != "" && url != "" {
+		return nil, errors.New("--path and --url cannot be used together")
 	}
 	if url != "" {
-		return remoteRepo(url)
+		repo, err := remoteRepo(url)
+		if err != nil {
+			return nil, fmt.Errorf("cannot clone the repository: %w", err)
+		}
+		return repo, nil
 	}
-	return localRepo(".")
+	if path == "" {
+		path = "."
+	}
+	repo, err := localRepo(path)
+	if err != nil {
+		return nil, fmt.Errorf("cannot open repository '%s': %w", path, err)
+	}
+	return repo, nil
 }
 
 // RetrieveCommits lists the history of HEAD. Computing the file statistics is by
@@ -52,6 +65,9 @@ func RetrieveCommits(
 	withStats bool,
 ) (Commits, error) {
 	ref, err := repo.Head()
+	if errors.Is(err, plumbing.ErrReferenceNotFound) {
+		return nil, fmt.Errorf("the repository has no commit on its current branch: %w", err)
+	}
 	if err != nil {
 		return nil, err
 	}

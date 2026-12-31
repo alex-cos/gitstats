@@ -3,9 +3,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	"github.com/urfave/cli/v3"
 )
@@ -15,8 +17,18 @@ var (
 	buildDate = "unknown"
 )
 
-// parseCLI parses command lines arguments.
-func parseCLI() error {
+// validateSort accepts the values SortStats and retrieveTags understand.
+func validateSort(value string) error {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "asc", "desc":
+		return nil
+	default:
+		return errors.New("must be 'asc' or 'desc'")
+	}
+}
+
+// newApp builds the command line interface.
+func newApp() *cli.Command {
 	appcmd := &cli.Command{
 		Name:        "gitstats",
 		Usage:       "Produces statistics for git repository",
@@ -30,26 +42,26 @@ func parseCLI() error {
 		Flags: []cli.Flag{
 			&cli.StringFlag{
 				Name:      "path",
-				Usage:     "Path to git repository containing '.git' folder",
+				Usage:     "path to a local git repository (default: current directory)",
 				Aliases:   []string{"p"},
 				Required:  false,
 				TakesFile: true,
 			},
 			&cli.StringFlag{
 				Name:     "url",
-				Usage:    "URL to git repository containing",
+				Usage:    "URL of a remote git repository to clone (not with --path)",
 				Aliases:  []string{"u"},
 				Required: false,
 			},
 			&cli.StringFlag{
 				Name:     "author",
-				Usage:    "filter stats for a given author",
+				Usage:    "only count the commits of this author name, ignoring case",
 				Aliases:  []string{"a"},
 				Required: false,
 			},
 			&cli.TimestampFlag{
 				Name:     "since",
-				Usage:    "commits to retrieve since the given date",
+				Usage:    "only count the commits from this day on (YYYY-MM-DD)",
 				Aliases:  []string{"after"},
 				Required: false,
 				Config: cli.TimestampConfig{
@@ -58,7 +70,7 @@ func parseCLI() error {
 			},
 			&cli.TimestampFlag{
 				Name:     "until",
-				Usage:    "commits to retrieve until the given date",
+				Usage:    "only count the commits up to this day, included (YYYY-MM-DD)",
 				Aliases:  []string{"before"},
 				Required: false,
 				Config: cli.TimestampConfig{
@@ -67,17 +79,13 @@ func parseCLI() error {
 			},
 			&cli.StringFlag{
 				Name:        "sort",
-				Usage:       "sort direction ['asc' for ascending, 'desc' for descending]",
+				Usage:       "sort order: 'asc' (ascending) or 'desc' (descending)",
 				Aliases:     []string{"s"},
 				Required:    false,
 				DefaultText: "asc",
+				Validator:   validateSort,
 			},
 		},
-	}
-
-	cli.VersionPrinter = func(cmd *cli.Command) {
-		fmt.Fprintln(os.Stdout, "Version:\t", cmd.Version)
-		fmt.Fprintln(os.Stdout, "Build Date:\t", buildDate)
 	}
 
 	appcmd.Commands = []*cli.Command{
@@ -94,8 +102,18 @@ func parseCLI() error {
 		return appcmd.Commands[i].Name < appcmd.Commands[j].Name
 	})
 
-	if err := appcmd.Run(context.Background(), os.Args); err != nil {
-		return fmt.Errorf("failed to parse command line arguments: %w", err)
+	return appcmd
+}
+
+// parseCLI parses command lines arguments and runs the requested command.
+func parseCLI() error {
+	cli.VersionPrinter = func(cmd *cli.Command) {
+		fmt.Fprintln(os.Stdout, "Version:\t", cmd.Version)
+		fmt.Fprintln(os.Stdout, "Build Date:\t", buildDate)
+	}
+
+	if err := newApp().Run(context.Background(), os.Args); err != nil {
+		return fmt.Errorf("gitstats: %w", err)
 	}
 
 	return nil

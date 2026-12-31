@@ -12,7 +12,7 @@ func cmdListCommits(flags []cli.Flag) *cli.Command {
 	return &cli.Command{
 		Name:      "commits",
 		Usage:     "list all commits",
-		UsageText: "gitstats list <options>",
+		UsageText: "gitstats commits <options>",
 		Action: func(c context.Context, cmd *cli.Command) error {
 			repo, err := Repository(cmd.String("path"), cmd.String("url"))
 			if err != nil {
