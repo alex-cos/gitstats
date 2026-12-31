@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/urfave/cli/v3"
 )
 
@@ -24,13 +26,10 @@ func TestParseTimesIncludesTheUntilDay(t *testing.T) {
 			return nil
 		},
 	}
-	check(t, cmd.Run(t.Context(), []string{"gitstats", "--until", "2024-03-02"}))
+	require.NoError(t, cmd.Run(t.Context(), []string{"gitstats", "--until", "2024-03-02"}))
 
-	if since != nil {
-		t.Errorf("got since %v, want none", since)
-	}
+	assert.Nil(t, since)
+	require.NotNil(t, until)
 	want := time.Date(2024, 3, 2, 23, 59, 59, 999999999, time.UTC)
-	if until == nil || !until.Equal(want) {
-		t.Errorf("got until %v, want %v", until, want)
-	}
+	assert.WithinDuration(t, want, *until, 0)
 }

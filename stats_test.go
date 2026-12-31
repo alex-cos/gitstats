@@ -4,10 +4,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // printedRows returns the first two columns of each dated row printed for the
@@ -16,7 +18,7 @@ func printedRows(t *testing.T, statistics *Statistics) []string {
 	t.Helper()
 
 	f, err := os.Create(filepath.Join(t.TempDir(), "stdout"))
-	check(t, err)
+	require.NoError(t, err)
 	defer f.Close()
 
 	stdout := os.Stdout
@@ -26,9 +28,9 @@ func printedRows(t *testing.T, statistics *Statistics) []string {
 	PrintStatistics(statistics, "2006-01-02")
 
 	_, err = f.Seek(0, io.SeekStart)
-	check(t, err)
+	require.NoError(t, err)
 	output, err := io.ReadAll(f)
-	check(t, err)
+	require.NoError(t, err)
 
 	rows := []string{}
 	for line := range strings.Lines(string(output)) {
@@ -62,9 +64,7 @@ func TestAggregByDayAcrossTimeZones(t *testing.T) {
 	got := printedRows(t, AggregByDay(ProduceStats(commits)))
 
 	want := []string{"2024-03-01 2", "2024-03-02 2", "2024-03-03 0", "2024-03-04 1"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %q, want %q", got, want)
-	}
+	assert.Equal(t, want, got)
 }
 
 func TestAggregByDayWithoutCommit(t *testing.T) {
@@ -72,7 +72,5 @@ func TestAggregByDayWithoutCommit(t *testing.T) {
 
 	got := AggregByDay(ProduceStats(Commits{}))
 
-	if len(got.Data) != 0 {
-		t.Errorf("got %d rows, want none", len(got.Data))
-	}
+	assert.Empty(t, got.Data)
 }

@@ -10,6 +10,8 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type testRepo struct {
@@ -24,9 +26,9 @@ func newTestRepo(t *testing.T) *testRepo {
 
 	dir := t.TempDir()
 	repo, err := git.PlainInit(dir, false)
-	check(t, err)
+	require.NoError(t, err)
 	wt, err := repo.Worktree()
-	check(t, err)
+	require.NoError(t, err)
 
 	return &testRepo{t: t, dir: dir, repo: repo, wt: wt}
 }
@@ -45,22 +47,22 @@ func (r *testRepo) commit(name string, lines int, parents ...plumbing.Hash) plum
 	r.t.Helper()
 
 	content := []byte(strings.Repeat("line\n", lines))
-	check(r.t, os.WriteFile(filepath.Join(r.dir, name), content, 0o600))
+	require.NoError(r.t, os.WriteFile(filepath.Join(r.dir, name), content, 0o600))
 	_, err := r.wt.Add(name)
-	check(r.t, err)
+	require.NoError(r.t, err)
 
 	hash, err := r.wt.Commit(name, &git.CommitOptions{Author: testSignature(), Parents: parents})
-	check(r.t, err)
+	require.NoError(r.t, err)
 
 	return hash
 }
 
-func check(t *testing.T, err error) {
-	t.Helper()
+// removeObject deletes an object from the repository, so that reading it fails.
+func (r *testRepo) removeObject(hash plumbing.Hash) {
+	r.t.Helper()
 
-	if err != nil {
-		t.Fatal(err)
-	}
+	id := hash.String()
+	require.NoError(r.t, os.Remove(filepath.Join(r.dir, ".git", "objects", id[:2], id[2:])))
 }
 
 func additions(commits Commits) int {
@@ -80,20 +82,43 @@ func TestRetrieveCommitsDoesNotCountMergeChanges(t *testing.T) {
 	base := r.commit("base", 1)
 	feature := r.commit("feature", 100)
 	_, err := r.wt.Remove("feature")
-	check(t, err)
+	require.NoError(t, err)
 	main := r.commit("main", 1, base)
 	// The merge brings the 100 lines of the feature branch back.
 	r.commit("feature", 100, main, feature)
 
-	commits, err := RetrieveCommits(r.repo, "", nil, nil)
-	check(t, err)
+	commits, err := RetrieveCommits(r.repo, "", nil, nil, true)
+	require.NoError(t, err)
 
-	if len(commits) != 4 {
-		t.Errorf("got %d commits, want 4", len(commits))
-	}
-	if got := additions(commits); got != 102 {
-		t.Errorf("got %d additions, want 102", got)
-	}
+	assert.Len(t, commits, 4)
+	assert.Equal(t, 102, additions(commits))
+}
+
+// A missing file content makes computing the statistics of its commit fail,
+// which shows whether they were computed.
+func TestRetrieveCommitsSkipsUnusedStats(t *testing.T) {
+	t.Parallel()
+
+	r := newTestRepo(t)
+	r.commit("a", 1)
+	other := testSignature()
+	other.Name = "Other"
+	require.NoError(t, os.WriteFile(filepath.Join(r.dir, "b"), []byte("other\n"), 0o600))
+	blob, err := r.wt.Add("b")
+	require.NoError(t, err)
+	_, err = r.wt.Commit("b", &git.CommitOptions{Author: other})
+	require.NoError(t, err)
+	r.removeObject(blob)
+	repo, err := Repository(r.dir, "")
+	require.NoError(t, err)
+
+	commits, err := RetrieveCommits(repo, "", nil, nil, false)
+	require.NoError(t, err, "without statistics")
+	assert.Len(t, commits, 2)
+
+	commits, err = RetrieveCommits(repo, "test", nil, nil, true)
+	require.NoError(t, err, "for one author")
+	assert.Equal(t, 1, additions(commits))
 }
 
 func TestRetrieveTags(t *testing.T) {
@@ -102,34 +127,31 @@ func TestRetrieveTags(t *testing.T) {
 	r := newTestRepo(t)
 	hash := r.commit("a", 1)
 	_, err := r.repo.CreateTag("light", hash, nil)
-	check(t, err)
+	require.NoError(t, err)
 	annotated := &git.CreateTagOptions{Tagger: testSignature(), Message: "release"}
 	first, err := r.repo.CreateTag("annotated", hash, annotated)
-	check(t, err)
+	require.NoError(t, err)
 	// A tag of a tag must be followed down to the commit.
 	_, err = r.repo.CreateTag("nested", first.Hash(), annotated)
-	check(t, err)
+	require.NoError(t, err)
 	// A tag of a tree has no commit to show and is skipped.
 	commit, err := r.repo.CommitObject(hash)
-	check(t, err)
+	require.NoError(t, err)
 	_, err = r.repo.CreateTag("tree", commit.TreeHash, nil)
-	check(t, err)
+	require.NoError(t, err)
 
 	tags, err := retrieveTags(r.repo, "asc")
-	check(t, err)
+	require.NoError(t, err)
 
 	got := map[string]string{}
 	for _, tag := range tags {
 		got[tag.Name] = tag.ID
 	}
-	for _, name := range []string{"light", "annotated", "nested"} {
-		if got[name] != hash.String() {
-			t.Errorf("tag %q: got hash %q, want %q", name, got[name], hash)
-		}
-	}
-	if len(got) != 3 {
-		t.Errorf("got %d tags, want 3", len(got))
-	}
+	assert.Equal(t, map[string]string{
+		"light":     hash.String(),
+		"annotated": hash.String(),
+		"nested":    hash.String(),
+	}, got)
 }
 
 // The layout below is the one "git worktree add" produces.
@@ -141,7 +163,7 @@ func TestRepositoryLinkedWorktree(t *testing.T) {
 
 	worktree := t.TempDir()
 	admin := filepath.Join(r.dir, ".git", "worktrees", "wt")
-	check(t, os.MkdirAll(admin, 0o750))
+	require.NoError(t, os.MkdirAll(admin, 0o750))
 	files := map[string]string{
 		filepath.Join(worktree, ".git"):   "gitdir: " + filepath.ToSlash(admin),
 		filepath.Join(admin, "HEAD"):      "ref: refs/heads/master",
@@ -149,17 +171,15 @@ func TestRepositoryLinkedWorktree(t *testing.T) {
 		filepath.Join(admin, "gitdir"):    filepath.ToSlash(filepath.Join(worktree, ".git")),
 	}
 	for name, content := range files {
-		check(t, os.WriteFile(name, []byte(content+"\n"), 0o600))
+		require.NoError(t, os.WriteFile(name, []byte(content+"\n"), 0o600))
 	}
 
 	repo, err := Repository(worktree, "")
-	check(t, err)
-	commits, err := RetrieveCommits(repo, "", nil, nil)
-	check(t, err)
+	require.NoError(t, err)
+	commits, err := RetrieveCommits(repo, "", nil, nil, true)
+	require.NoError(t, err)
 
-	if len(commits) != 1 {
-		t.Errorf("got %d commits, want 1", len(commits))
-	}
+	assert.Len(t, commits, 1)
 }
 
 func TestRetrieveCommitsShallowClone(t *testing.T) {
@@ -171,20 +191,15 @@ func TestRetrieveCommitsShallowClone(t *testing.T) {
 	r.commit("c", 1)
 
 	// Cut the history below the second commit, as "git clone --depth 2" does.
-	check(t, r.repo.Storer.SetShallow([]plumbing.Hash{second}))
-	id := first.String()
-	check(t, os.Remove(filepath.Join(r.dir, ".git", "objects", id[:2], id[2:])))
+	require.NoError(t, r.repo.Storer.SetShallow([]plumbing.Hash{second}))
+	r.removeObject(first)
 	repo, err := Repository(r.dir, "")
-	check(t, err)
+	require.NoError(t, err)
 
-	commits, err := RetrieveCommits(repo, "", nil, nil)
-	check(t, err)
+	commits, err := RetrieveCommits(repo, "", nil, nil, true)
+	require.NoError(t, err)
 
-	if len(commits) != 2 {
-		t.Errorf("got %d commits, want 2", len(commits))
-	}
+	assert.Len(t, commits, 2)
 	// The changes of the boundary commit are unknown: only "c" is counted.
-	if got := additions(commits); got != 1 {
-		t.Errorf("got %d additions, want 1", got)
-	}
+	assert.Equal(t, 1, additions(commits))
 }

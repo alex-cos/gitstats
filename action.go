@@ -20,7 +20,7 @@ func cmdListCommits(flags []cli.Flag) *cli.Command {
 			}
 			author := strings.ToLower(cmd.String("author"))
 			s, u := parseTimes(cmd)
-			commits, err := RetrieveCommits(repo, author, s, u)
+			commits, err := RetrieveCommits(repo, author, s, u, true)
 			if err != nil {
 				return err
 			}
@@ -45,7 +45,7 @@ func cmdByDay(flags []cli.Flag) *cli.Command {
 			}
 			author := strings.ToLower(cmd.String("author"))
 			s, u := parseTimes(cmd)
-			commits, err := RetrieveCommits(repo, author, s, u)
+			commits, err := RetrieveCommits(repo, author, s, u, true)
 			if err != nil {
 				return err
 			}
@@ -71,7 +71,7 @@ func cmdByAuthor(flags []cli.Flag) *cli.Command {
 			}
 			author := strings.ToLower(cmd.String("author"))
 			s, u := parseTimes(cmd)
-			commits, err := RetrieveCommits(repo, author, s, u)
+			commits, err := RetrieveCommits(repo, author, s, u, true)
 			if err != nil {
 				return err
 			}
@@ -98,7 +98,7 @@ func cmdHeatMapDayHour(flags []cli.Flag) *cli.Command {
 			}
 			author := strings.ToLower(cmd.String("author"))
 			s, u := parseTimes(cmd)
-			commits, err := RetrieveCommits(repo, author, s, u)
+			commits, err := RetrieveCommits(repo, author, s, u, false)
 			if err != nil {
 				return err
 			}
@@ -123,7 +123,7 @@ func cmdHeatMapMonthDay(flags []cli.Flag) *cli.Command {
 			}
 			author := strings.ToLower(cmd.String("author"))
 			s, u := parseTimes(cmd)
-			commits, err := RetrieveCommits(repo, author, s, u)
+			commits, err := RetrieveCommits(repo, author, s, u, false)
 			if err != nil {
 				return err
 			}

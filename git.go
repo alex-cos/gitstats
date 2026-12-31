@@ -43,7 +43,14 @@ func Repository(path, url string) (*git.Repository, error) {
 	return localRepo(".")
 }
 
-func RetrieveCommits(repo *git.Repository, author string, since, until *time.Time) (Commits, error) {
+// RetrieveCommits lists the history of HEAD. Computing the file statistics is by
+// far the slowest part: without withStats, FileStats is left empty.
+func RetrieveCommits(
+	repo *git.Repository,
+	author string,
+	since, until *time.Time,
+	withStats bool,
+) (Commits, error) {
 	ref, err := repo.Head()
 	if err != nil {
 		return nil, err
@@ -67,15 +74,19 @@ func RetrieveCommits(repo *git.Repository, author string, since, until *time.Tim
 	commits := Commits{}
 	incomplete := false
 	err = cIter.ForEach(func(c *object.Commit) error {
-		stats, known, err := fileStats(c, missing)
-		if err != nil {
-			return err
-		}
 		authorName := strings.ToLower(c.Author.Name)
 		if author != "" && author != authorName {
 			return nil
 		}
-		incomplete = incomplete || !known
+		var stats FileStats
+		if withStats {
+			computed, known, err := fileStats(c, missing)
+			if err != nil {
+				return err
+			}
+			stats = computed
+			incomplete = incomplete || !known
+		}
 		commits = append(commits, &Commit{
 			When:      c.Author.When,
 			Who:       authorName,
