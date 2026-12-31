@@ -45,9 +45,13 @@ func PrintStatistics(statistics *Statistics, timeFormat string) {
 		line := []*simpletable.Cell{}
 
 		if statistics.HasWhen {
+			when := s.When
+			if statistics.LocalTime {
+				when = when.Local()
+			}
 			line = append(line, &simpletable.Cell{
 				Align: simpletable.AlignLeft,
-				Text:  s.When.Local().Format(timeFormat),
+				Text:  when.Format(timeFormat),
 			})
 		}
 		if statistics.HasID {

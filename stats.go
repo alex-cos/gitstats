@@ -36,6 +36,7 @@ func ProduceStats(commits Commits) *Statistics {
 		HasEmail:   true,
 		HasID:      true,
 		HasMessage: true,
+		LocalTime:  true,
 		Data:       []*Statistic{},
 	}
 
@@ -73,9 +74,18 @@ func ProduceStats(commits Commits) *Statistics {
 
 func AggregByDay(statistics *Statistics) *Statistics {
 	aggreg := map[time.Time]*Statistic{}
+	// The data is ordered by instant, which across time zones is not the order
+	// of the dates: look for the first and last days.
+	var minimum, maximum time.Time
 
 	for _, s := range statistics.Data {
 		day := truncateToDay(s.When)
+		if minimum.IsZero() || day.Before(minimum) {
+			minimum = day
+		}
+		if day.After(maximum) {
+			maximum = day
+		}
 		_, ok := aggreg[day]
 		if ok {
 			aggreg[day].Commits += s.Commits
@@ -92,10 +102,8 @@ func AggregByDay(statistics *Statistics) *Statistics {
 			}
 		}
 	}
-	minimum := truncateToDay(statistics.Data[0].When)
-	maximum := truncateToDay(statistics.Data[len(statistics.Data)-1].When)
 	day := minimum
-	for day.UnixNano() < maximum.UnixNano() {
+	for day.Before(maximum) {
 		_, ok := aggreg[day]
 		if !ok {
 			aggreg[day] = &Statistic{
@@ -109,6 +117,7 @@ func AggregByDay(statistics *Statistics) *Statistics {
 		day = day.AddDate(0, 0, 1)
 	}
 
+	// LocalTime stays false: these are dates, which a zone change would shift.
 	results := Statistics{
 		HasWhen:    true,
 		HasWho:     false,

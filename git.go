@@ -1,6 +1,10 @@
 package main
 
 import (
+	"errors"
+	"fmt"
+	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -14,6 +18,8 @@ import (
 func localRepo(path string) (*git.Repository, error) {
 	return git.PlainOpenWithOptions(path, &git.PlainOpenOptions{
 		DetectDotGit: true,
+		// A linked worktree keeps its objects and refs in the main repository.
+		EnableDotGitCommonDir: true,
 	})
 }
 
@@ -43,14 +49,25 @@ func RetrieveCommits(repo *git.Repository, author string, since, until *time.Tim
 		return nil, err
 	}
 
-	cIter, err := repo.Log(&git.LogOptions{From: ref.Hash(), Since: since, Until: until})
+	head, err := repo.CommitObject(ref.Hash())
+	if err != nil {
+		return nil, err
+	}
+	missing, err := missingParents(repo)
 	if err != nil {
 		return nil, err
 	}
 
+	// Same walk as repo.Log, which fails on the absent parents of a shallow clone.
+	cIter := object.NewCommitPreorderIter(head, nil, missing)
+	if since != nil || until != nil {
+		cIter = object.NewCommitLimitIterFromIter(cIter, object.LogLimitOptions{Since: since, Until: until})
+	}
+
 	commits := Commits{}
+	incomplete := false
 	err = cIter.ForEach(func(c *object.Commit) error {
-		fs, err := c.Stats()
+		stats, known, err := fileStats(c, missing)
 		if err != nil {
 			return err
 		}
@@ -58,14 +75,7 @@ func RetrieveCommits(repo *git.Repository, author string, since, until *time.Tim
 		if author != "" && author != authorName {
 			return nil
 		}
-		stats := make(FileStats, 0, len(fs))
-		for _, s := range fs {
-			stats = append(stats, FileStat{
-				Name:     s.Name,
-				Addition: s.Addition,
-				Deletion: s.Deletion,
-			})
-		}
+		incomplete = incomplete || !known
 		commits = append(commits, &Commit{
 			When:      c.Author.When,
 			Who:       authorName,
@@ -84,7 +94,94 @@ func RetrieveCommits(repo *git.Repository, author string, since, until *time.Tim
 		return (commits[i].When.UnixNano() < commits[j].When.UnixNano())
 	})
 
+	if incomplete {
+		fmt.Fprintln(os.Stderr,
+			"warning: shallow clone, the changes of its oldest commits are not counted")
+	}
+
 	return commits, nil
+}
+
+// missingParents lists the parents a shallow clone does not hold.
+func missingParents(repo *git.Repository) ([]plumbing.Hash, error) {
+	shallows, err := repo.Storer.Shallow()
+	if err != nil {
+		return nil, err
+	}
+
+	missing := []plumbing.Hash{}
+	for _, hash := range shallows {
+		commit, err := repo.CommitObject(hash)
+		if errors.Is(err, plumbing.ErrObjectNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, parent := range commit.ParentHashes {
+			_, err := repo.CommitObject(parent)
+			if errors.Is(err, plumbing.ErrObjectNotFound) {
+				missing = append(missing, parent)
+			} else if err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	return missing, nil
+}
+
+// fileStats returns the changes a commit introduces. As with "git log --stat", a
+// merge has none of its own. known is false when the parent needed to compute
+// them is missing.
+func fileStats(c *object.Commit, missing []plumbing.Hash) (FileStats, bool, error) {
+	if c.NumParents() > 1 {
+		return FileStats{}, true, nil
+	}
+	if c.NumParents() == 1 && slices.Contains(missing, c.ParentHashes[0]) {
+		return FileStats{}, false, nil
+	}
+
+	fs, err := c.Stats()
+	if err != nil {
+		return nil, false, err
+	}
+	stats := make(FileStats, 0, len(fs))
+	for _, s := range fs {
+		stats = append(stats, FileStat{
+			Name:     s.Name,
+			Addition: s.Addition,
+			Deletion: s.Deletion,
+		})
+	}
+
+	return stats, true, nil
+}
+
+// taggedCommit follows annotated tags, possibly nested, down to their commit. It
+// reports false when there is none: a tag of a tree or of a file, or a commit
+// absent from a shallow clone.
+func taggedCommit(repo *git.Repository, hash plumbing.Hash) (*object.Commit, bool, error) {
+	for {
+		tag, err := repo.TagObject(hash)
+		if errors.Is(err, plumbing.ErrObjectNotFound) {
+			break
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		hash = tag.Target
+	}
+
+	commit, err := repo.CommitObject(hash)
+	if errors.Is(err, plumbing.ErrObjectNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+
+	return commit, true, nil
 }
 
 func retrieveTags(repo *git.Repository, direction string) (Tags, error) {
@@ -95,13 +192,13 @@ func retrieveTags(repo *git.Repository, direction string) (Tags, error) {
 
 	tags := Tags{}
 	err = tagrefs.ForEach(func(ref *plumbing.Reference) error {
-		commit, err := repo.CommitObject(ref.Hash())
-		if err != nil {
+		commit, found, err := taggedCommit(repo, ref.Hash())
+		if err != nil || !found {
 			return err
 		}
 		tags = append(tags, &Tag{
 			Name:   strings.ReplaceAll(ref.Name().String(), "refs/tags/", ""),
-			ID:     ref.Hash().String(),
+			ID:     commit.Hash.String(),
 			Author: strings.ToLower(commit.Author.Name),
 			When:   commit.Author.When,
 		})

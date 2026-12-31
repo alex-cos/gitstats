@@ -50,5 +50,6 @@ type Statistics struct {
 	HasEmail   bool
 	HasID      bool
 	HasMessage bool
+	LocalTime  bool
 	Data       []*Statistic
 }

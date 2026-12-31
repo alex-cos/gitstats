@@ -163,7 +163,9 @@ func parseTimes(cmd *cli.Command) (*time.Time, *time.Time) {
 	if since.Equal(time.Time{}) {
 		s = nil
 	}
-	u := &until
+	// --until names a day, which is part of the range.
+	end := until.AddDate(0, 0, 1).Add(-time.Nanosecond)
+	u := &end
 	if until.Equal(time.Time{}) {
 		u = nil
 	}
