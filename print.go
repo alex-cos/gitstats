@@ -183,6 +183,32 @@ func PrintHeatMapMonthDay(
 	fmt.Fprintln(os.Stdout, table.String())
 }
 
+func PrintFiles(files []*FileSummary) {
+	table := simpletable.New()
+	table.SetStyle(simpletable.StyleCompactLite)
+
+	table.Header = &simpletable.Header{
+		Cells: []*simpletable.Cell{
+			{Align: simpletable.AlignCenter, Text: "FILE"},
+			{Align: simpletable.AlignCenter, Text: "COMMITS"},
+			{Align: simpletable.AlignCenter, Text: "AUTHORS"},
+			{Align: simpletable.AlignCenter, Text: "ADDITIONS"},
+			{Align: simpletable.AlignCenter, Text: "DELETIONS"},
+		},
+	}
+
+	for _, f := range files {
+		table.Body.Cells = append(table.Body.Cells, []*simpletable.Cell{
+			{Align: simpletable.AlignLeft, Text: f.Name},
+			{Align: simpletable.AlignRight, Text: strconv.FormatInt(f.Commits, 10)},
+			{Align: simpletable.AlignRight, Text: strconv.FormatInt(f.Authors, 10)},
+			{Align: simpletable.AlignRight, Text: strconv.FormatInt(f.Additions, 10)},
+			{Align: simpletable.AlignRight, Text: strconv.FormatInt(f.Deletions, 10)},
+		})
+	}
+	fmt.Fprintln(os.Stdout, table.String())
+}
+
 func PrintTags(tags Tags, timeFormat string) {
 	table := simpletable.New()
 	table.SetStyle(simpletable.StyleCompactLite)

@@ -12,22 +12,72 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-// loadCommits reads the commits selected on the command line.
-func loadCommits(cmd *cli.Command, withStats bool) (Commits, error) {
-	repo, err := Repository(cmd.String("path"), cmd.String("url"))
-	if err != nil {
-		return nil, err
-	}
+// selection reads the commits to analyse from the command line.
+func selection(cmd *cli.Command, withStats bool) Selection {
 	since, until := parseTimes(cmd)
 
-	return RetrieveCommits(repo, Selection{
+	return Selection{
 		Author:    strings.ToLower(cmd.String("author")),
 		Branch:    cmd.String("branch"),
 		All:       cmd.Bool("all"),
 		Since:     since,
 		Until:     until,
 		WithStats: withStats,
-	})
+	}
+}
+
+// loadCommits reads the commits selected on the command line.
+func loadCommits(cmd *cli.Command, withStats bool) (Commits, error) {
+	repo, err := Repository(cmd.String("path"), cmd.String("url"))
+	if err != nil {
+		return nil, err
+	}
+
+	return RetrieveCommits(repo, selection(cmd, withStats))
+}
+
+// loadFiles totals the changes of the files still present in the history read.
+func loadFiles(cmd *cli.Command) ([]*FileSummary, error) {
+	repo, err := Repository(cmd.String("path"), cmd.String("url"))
+	if err != nil {
+		return nil, err
+	}
+	sel := selection(cmd, true)
+	// A rename counts even when its commit is filtered out.
+	sel.KeepFiltered = true
+	commits, err := RetrieveCommits(repo, sel)
+	if err != nil {
+		return nil, err
+	}
+	tips, err := startingPoints(repo, sel)
+	if err != nil {
+		return nil, err
+	}
+	exists, err := presentFiles(tips)
+	if err != nil {
+		return nil, err
+	}
+
+	return SummarizeFiles(commits, exists), nil
+}
+
+func cmdListFiles(flags []cli.Flag) *cli.Command {
+	return &cli.Command{
+		Name:      "files",
+		Usage:     "list the most changed files",
+		UsageText: "gitstats files <options>",
+		Action: func(c context.Context, cmd *cli.Command) error {
+			files, err := loadFiles(cmd)
+			if err != nil {
+				return err
+			}
+			SortFiles(files, normalize(cmd.String("sort-by")), cmd.String("sort"))
+			PrintFiles(firstRows(files, cmd.Int("limit")))
+			return nil
+		},
+		Flags: withFlags(flags,
+			sortByFlag("commits", "name", "authors", "additions", "deletions"), limitFlag()),
+	}
 }
 
 // withFlags adds the flags of one command to the common ones.

@@ -19,6 +19,9 @@ type Commit struct {
 	ID        string
 	Message   string
 	FileStats FileStats
+	// Filtered marks a commit that does not pass the filters, only listed on
+	// request.
+	Filtered bool
 }
 
 type Commits []*Commit

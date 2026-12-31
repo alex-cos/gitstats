@@ -70,6 +70,8 @@ type Selection struct {
 	// WithStats computes the file statistics, by far the slowest part. Without
 	// it, FileStats is left empty.
 	WithStats bool
+	// KeepFiltered also lists the commits failing the filters, marked as such.
+	KeepFiltered bool
 }
 
 // includes tells whether a commit of the history passes the filters.
@@ -101,7 +103,8 @@ func RetrieveCommits(repo *git.Repository, sel Selection) (Commits, error) {
 	seen := map[plumbing.Hash]bool{}
 	collect := func(c *object.Commit) error {
 		seen[c.Hash] = true
-		if !sel.includes(c) {
+		included := sel.includes(c)
+		if !included && !sel.KeepFiltered {
 			return nil
 		}
 		var stats FileStats
@@ -120,6 +123,7 @@ func RetrieveCommits(repo *git.Repository, sel Selection) (Commits, error) {
 			ID:        c.ID().String(),
 			Message:   c.Message,
 			FileStats: stats,
+			Filtered:  !included,
 		})
 		return nil
 	}

@@ -103,6 +103,7 @@ func newApp() *cli.Command {
 		cmdHeatMapDayHour(appcmd.Flags),
 		cmdHeatMapMonthDay(appcmd.Flags),
 		cmdListTags(appcmd.Flags),
+		cmdListFiles(appcmd.Flags),
 	}
 
 	sort.Sort(cli.FlagsByName(appcmd.Flags))

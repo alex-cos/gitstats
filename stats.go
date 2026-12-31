@@ -64,10 +64,7 @@ func ProduceStats(commits Commits) *Statistics {
 	for _, c := range commits {
 		var nbModifiedFiles, additions, deletions int64
 		for _, stat := range c.FileStats {
-			filename := stat.Name
-			if _, renamed, ok := strings.Cut(filename, " => "); ok {
-				filename = renamed
-			}
+			_, filename := splitRename(stat.Name)
 			if !IsInExcludePaths(filename) {
 				nbModifiedFiles++
 				additions += int64(stat.Addition)
@@ -209,23 +206,29 @@ func compareColumn(column string) func(a, b *Statistic) int {
 	}
 }
 
-// SortStats orders the rows on a column: "date", "name", "commits", "files",
-// "additions" or "deletions". Without a direction, counts go from the largest and
-// the other columns from the smallest. Equal rows keep their order.
-func SortStats(statistics *Statistics, column, direction string) {
-	descending := column != "date" && column != "name"
+// inOrder reverses a comparison when the rows go from the largest, which counts
+// do unless a direction says otherwise.
+func inOrder[E any](compare func(a, b E) int, count bool, direction string) func(a, b E) int {
+	descending := count
 	switch strings.ToLower(strings.TrimSpace(direction)) {
 	case "asc":
 		descending = false
 	case "desc":
 		descending = true
 	}
+	if !descending {
+		return compare
+	}
 
-	compare := compareColumn(column)
-	slices.SortStableFunc(statistics.Data, func(a, b *Statistic) int {
-		if descending {
-			return compare(b, a)
-		}
-		return compare(a, b)
-	})
+	return func(a, b E) int {
+		return compare(b, a)
+	}
+}
+
+// SortStats orders the rows on a column: "date", "name", "commits", "files",
+// "additions" or "deletions". Without a direction, counts go from the largest and
+// the other columns from the smallest. Equal rows keep their order.
+func SortStats(statistics *Statistics, column, direction string) {
+	count := column != "date" && column != "name"
+	slices.SortStableFunc(statistics.Data, inOrder(compareColumn(column), count, direction))
 }

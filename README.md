@@ -15,6 +15,7 @@ A command-line tool written in Go that produces statistics for a Git repository.
 - **Aggregate by author** — Group commit statistics per author.
 - **Heatmap day/hour** — Generate a day-of-week / hour heatmap of commit activity.
 - **Heatmap month/day** — Generate a month / day-of-week heatmap of commit activity.
+- **Most changed files** — Rank files by commits, authors or lines, following renames.
 - **List tags** — Display all tags with hash, author, and date.
 
 ## Usage
@@ -78,6 +79,7 @@ first rows.
 | `commits` | `date`, `files`, `additions`, `deletions` | yes |
 | `day` | `date`, `commits`, `files`, `additions`, `deletions` | yes |
 | `author` | `name`, `commits`, `files`, `additions`, `deletions` | yes |
+| `files` | `commits`, `name`, `authors`, `additions`, `deletions` | yes |
 | `tags` | sorted by date | yes |
 
 ```bash
@@ -109,6 +111,17 @@ deleted lines instead: `commits`, `additions` or `deletions`.
 ```bash
 gitstats hm-day --metric additions
 gitstats hm-month --metric deletions
+```
+
+#### `files`
+
+List the most changed files, with the number of commits and authors that touched
+each one. Renamed files keep their history, deleted files and excluded paths are
+left out, and binary files are not counted.
+
+```bash
+gitstats files --limit 10
+gitstats files --since 2024-01-01 --sort-by authors
 ```
 
 #### `tags`
