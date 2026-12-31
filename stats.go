@@ -19,10 +19,13 @@ var (
 	}
 )
 
+// IsInExcludePaths tells whether the file at path lies in an excluded directory.
+// The name of the file itself does not matter.
 func IsInExcludePaths(path string) bool {
+	parts := strings.Split(path, "/")
+	directories := parts[:len(parts)-1]
 	for _, excludePath := range excludePaths {
-		list := strings.Split(path, "/")
-		if slices.Contains(list, excludePath) {
+		if slices.Contains(directories, excludePath) {
 			return true
 		}
 	}
@@ -43,8 +46,10 @@ func ProduceStats(commits Commits) *Statistics {
 	for _, c := range commits {
 		var nbModifiedFiles, additions, deletions int64
 		for _, stat := range c.FileStats {
-			name := stat.Name
-			filename, _, _ := strings.Cut(name, " => ")
+			filename := stat.Name
+			if _, renamed, ok := strings.Cut(filename, " => "); ok {
+				filename = renamed
+			}
 			if !IsInExcludePaths(filename) {
 				nbModifiedFiles++
 				additions += int64(stat.Addition)

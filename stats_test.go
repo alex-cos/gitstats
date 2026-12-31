@@ -67,6 +67,31 @@ func TestAggregByDayAcrossTimeZones(t *testing.T) {
 	assert.Equal(t, want, got)
 }
 
+// modifiedFiles counts the files kept out of a commit changing only this one.
+func modifiedFiles(name string) int64 {
+	commit := &Commit{FileStats: FileStats{{Name: name, Addition: 1}}}
+
+	return ProduceStats(Commits{commit}).Data[0].ModifiedFiles
+}
+
+func TestProduceStatsExcludesDirectoriesOnly(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"build", "bin", "scripts/build", "src/builder/a.go"} {
+		assert.Equal(t, int64(1), modifiedFiles(name), "%q must be counted", name)
+	}
+	for _, name := range []string{"build/a.o", "web/node_modules/x/index.js", "vendor/a.go"} {
+		assert.Equal(t, int64(0), modifiedFiles(name), "%q must be excluded", name)
+	}
+}
+
+func TestProduceStatsFiltersRenamesOnTheNewPath(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, int64(0), modifiedFiles("src/a.go => vendor/a.go"))
+	assert.Equal(t, int64(1), modifiedFiles("vendor/a.go => src/a.go"))
+}
+
 func TestAggregByDayWithoutCommit(t *testing.T) {
 	t.Parallel()
 

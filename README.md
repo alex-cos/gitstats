@@ -96,7 +96,8 @@ gitstats commits --url https://github.com/user/repo.git
 
 ## Excluded paths
 
-The following paths are excluded from file counts by default:
+Files inside directories with these names are excluded from the file and line
+counts. A renamed file is judged on its new path.
 
 - `bin`
 - `node_modules`
