@@ -30,6 +30,64 @@ func loadCommits(cmd *cli.Command, withStats bool) (Commits, error) {
 	})
 }
 
+// withFlags adds the flags of one command to the common ones.
+func withFlags(flags []cli.Flag, extra ...cli.Flag) []cli.Flag {
+	all := append(slices.Clone(flags), extra...)
+	sort.Sort(cli.FlagsByName(all))
+
+	return all
+}
+
+// sortByFlag chooses the column a table is sorted on, the first one by default.
+func sortByFlag(columns ...string) cli.Flag {
+	choices := "'" + strings.Join(columns, "', '") + "'"
+
+	return &cli.StringFlag{
+		Name:  "sort-by",
+		Usage: "column to sort on: " + choices,
+		Value: columns[0],
+		Validator: func(value string) error {
+			if !slices.Contains(columns, normalize(value)) {
+				return errors.New("must be one of " + choices)
+			}
+			return nil
+		},
+	}
+}
+
+func limitFlag() cli.Flag {
+	return &cli.IntFlag{
+		Name:    "limit",
+		Usage:   "only show this many rows, 0 for all",
+		Aliases: []string{"n"},
+		Validator: func(value int) error {
+			if value < 0 {
+				return errors.New("must not be negative")
+			}
+			return nil
+		},
+	}
+}
+
+func normalize(value string) string {
+	return strings.ToLower(strings.TrimSpace(value))
+}
+
+// firstRows keeps the first rows, all of them without a limit.
+func firstRows[S ~[]E, E any](rows S, limit int) S {
+	if limit > 0 && limit < len(rows) {
+		return rows[:limit]
+	}
+	return rows
+}
+
+// printRows sorts, truncates and prints the rows as asked on the command line.
+func printRows(cmd *cli.Command, statistics *Statistics, timeFormat string) {
+	SortStats(statistics, normalize(cmd.String("sort-by")), cmd.String("sort"))
+	statistics.Data = firstRows(statistics.Data, cmd.Int("limit"))
+	PrintStatistics(statistics, timeFormat)
+}
+
 func cmdListCommits(flags []cli.Flag) *cli.Command {
 	return &cli.Command{
 		Name:      "commits",
@@ -41,11 +99,11 @@ func cmdListCommits(flags []cli.Flag) *cli.Command {
 				return err
 			}
 			statistics := ProduceStats(commits)
-			SortStats(statistics, "when", cmd.String("sort"))
-			PrintStatistics(statistics, "2006-01-02 15:04:05")
+			printRows(cmd, statistics, "2006-01-02 15:04:05")
 			return nil
 		},
-		Flags: flags,
+		Flags: withFlags(flags,
+			sortByFlag("date", "files", "additions", "deletions"), limitFlag()),
 	}
 }
 
@@ -61,11 +119,11 @@ func cmdByDay(flags []cli.Flag) *cli.Command {
 			}
 			statistics := ProduceStats(commits)
 			statistics = AggregByDay(statistics)
-			SortStats(statistics, "when", cmd.String("sort"))
-			PrintStatistics(statistics, "2006-01-02")
+			printRows(cmd, statistics, "2006-01-02")
 			return nil
 		},
-		Flags: flags,
+		Flags: withFlags(flags,
+			sortByFlag("date", "commits", "files", "additions", "deletions"), limitFlag()),
 	}
 }
 
@@ -81,11 +139,11 @@ func cmdByAuthor(flags []cli.Flag) *cli.Command {
 			}
 			statistics := ProduceStats(commits)
 			statistics = AggregByAuthor(statistics)
-			SortStats(statistics, "author", cmd.String("sort"))
-			PrintStatistics(statistics, "2006-01-02")
+			printRows(cmd, statistics, "2006-01-02")
 			return nil
 		},
-		Flags: flags,
+		Flags: withFlags(flags,
+			sortByFlag("name", "commits", "files", "additions", "deletions"), limitFlag()),
 	}
 }
 
@@ -114,7 +172,7 @@ func heatMapMetric(name string) (func(*Statistic) string, bool, error) {
 
 // heatMapFlags adds the flags of the heatmap commands to the common ones.
 func heatMapFlags(flags []cli.Flag) []cli.Flag {
-	all := append(slices.Clone(flags), &cli.StringFlag{
+	return withFlags(flags, &cli.StringFlag{
 		Name:    "metric",
 		Usage:   "value of the cells: 'commits', 'additions' or 'deletions'",
 		Aliases: []string{"m"},
@@ -124,9 +182,6 @@ func heatMapFlags(flags []cli.Flag) []cli.Flag {
 			return err
 		},
 	})
-	sort.Sort(cli.FlagsByName(all))
-
-	return all
 }
 
 // heatMapData reads what a heatmap command shows.
@@ -193,10 +248,10 @@ func cmdListTags(flags []cli.Flag) *cli.Command {
 			if err != nil {
 				return err
 			}
-			PrintTags(tags, "2006-01-02 15:04:05")
+			PrintTags(firstRows(tags, cmd.Int("limit")), "2006-01-02 15:04:05")
 			return nil
 		},
-		Flags: flags,
+		Flags: withFlags(flags, limitFlag()),
 	}
 }
 

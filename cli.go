@@ -87,12 +87,11 @@ func newApp() *cli.Command {
 				},
 			},
 			&cli.StringFlag{
-				Name:        "sort",
-				Usage:       "sort order: 'asc' (ascending) or 'desc' (descending)",
-				Aliases:     []string{"s"},
-				Required:    false,
-				DefaultText: "asc",
-				Validator:   validateSort,
+				Name:      "sort",
+				Usage:     "sort order: 'asc' or 'desc' (default: desc on counts, asc otherwise)",
+				Aliases:   []string{"s"},
+				Required:  false,
+				Validator: validateSort,
 			},
 		},
 	}

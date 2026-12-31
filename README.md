@@ -34,7 +34,7 @@ gitstats [command] [options]
 | `--all` | | Read the history of every local branch, remote branch and tag. Cannot be used with `--branch`. |
 | `--since` | `--after` | Include commits after this date (format: `2006-01-02` or `2006/01/02`). |
 | `--until` | `--before` | Include commits up to and including this date (format: `2006-01-02` or `2006/01/02`). |
-| `--sort` | `-s` | Sort direction: `asc` (default) or `desc`. Any other value is rejected. |
+| `--sort` | `-s` | Sort direction: `asc` or `desc`. Defaults to `desc` when sorting on a count, to `asc` otherwise. |
 | `--version` | | Show version and build date. |
 
 `--branch` and `--all` do not apply to the `tags` command. With `--all`, a commit
@@ -66,6 +66,23 @@ Aggregate commit statistics by author.
 
 ```bash
 gitstats author --path /path/to/repo
+```
+
+#### Sorting and limiting the tables
+
+`--sort-by` chooses the column to sort on. `--limit` (or `-n`) only shows the
+first rows.
+
+| Command | `--sort-by` values, the first one being the default | `--limit` |
+| ------- | ---------------------------------------------------- | --------- |
+| `commits` | `date`, `files`, `additions`, `deletions` | yes |
+| `day` | `date`, `commits`, `files`, `additions`, `deletions` | yes |
+| `author` | `name`, `commits`, `files`, `additions`, `deletions` | yes |
+| `tags` | sorted by date | yes |
+
+```bash
+gitstats author --sort-by commits --limit 5
+gitstats commits --sort desc --limit 10
 ```
 
 #### `hm-day`

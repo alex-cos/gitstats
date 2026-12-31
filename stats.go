@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"slices"
 	"sort"
 	"strings"
@@ -188,23 +189,43 @@ func HeatMapMonthDay(statistics *Statistics) map[time.Month]map[time.Weekday]*St
 	return aggreg
 }
 
-func SortStats(statistics *Statistics, by, direction string) {
-	dir := strings.ToLower(strings.TrimSpace(direction))
-
-	switch by {
-	case "author":
-		sort.Slice(statistics.Data, func(i, j int) bool {
-			if dir == "desc" {
-				return strings.Compare(statistics.Data[i].Who, statistics.Data[j].Who) > 0
-			}
-			return strings.Compare(statistics.Data[i].Who, statistics.Data[j].Who) < 0
-		})
-	default:
-		sort.Slice(statistics.Data, func(i, j int) bool {
-			if dir == "desc" {
-				return (statistics.Data[i].When.UnixNano() > statistics.Data[j].When.UnixNano())
-			}
-			return (statistics.Data[i].When.UnixNano() < statistics.Data[j].When.UnixNano())
-		})
+// compareColumn compares two rows on a column, the date by default.
+func compareColumn(column string) func(a, b *Statistic) int {
+	return func(a, b *Statistic) int {
+		switch column {
+		case "name":
+			return strings.Compare(a.Who, b.Who)
+		case "commits":
+			return cmp.Compare(a.Commits, b.Commits)
+		case "files":
+			return cmp.Compare(a.ModifiedFiles, b.ModifiedFiles)
+		case "additions":
+			return cmp.Compare(a.Additions, b.Additions)
+		case "deletions":
+			return cmp.Compare(a.Deletions, b.Deletions)
+		default:
+			return a.When.Compare(b.When)
+		}
 	}
+}
+
+// SortStats orders the rows on a column: "date", "name", "commits", "files",
+// "additions" or "deletions". Without a direction, counts go from the largest and
+// the other columns from the smallest. Equal rows keep their order.
+func SortStats(statistics *Statistics, column, direction string) {
+	descending := column != "date" && column != "name"
+	switch strings.ToLower(strings.TrimSpace(direction)) {
+	case "asc":
+		descending = false
+	case "desc":
+		descending = true
+	}
+
+	compare := compareColumn(column)
+	slices.SortStableFunc(statistics.Data, func(a, b *Statistic) int {
+		if descending {
+			return compare(b, a)
+		}
+		return compare(a, b)
+	})
 }
