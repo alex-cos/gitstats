@@ -87,7 +87,7 @@ test-cover: $(VENDOR)
 		-coverprofile ./tmp/coverage.out \
 		-covermode=count \
 		-json \
-		$(MAINMODULE)/... 1>./tmp/report.json
+		./... 1>./tmp/report.json
 	go-better-html-coverage -n \
 		-profile ./tmp/coverage.out \
 		-o ./tmp/coverage.html

@@ -1,4 +1,4 @@
-module gitstats
+module github.com/alex-cos/gitstats
 
 go 1.26.12
 
