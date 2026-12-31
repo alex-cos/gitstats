@@ -52,7 +52,7 @@ jobs:
         shell: bash
         run: |
           cd bin
-          tar czf "../gitstats_$VERSION_${{ matrix.os }}_${{ matrix.arch }}.tar.gz" .
+          tar czf "../gitstats_${VERSION}_${{ matrix.os }}_${{ matrix.arch }}.tar.gz" .
           cd ..
 
       - name: Package (zip)
@@ -60,7 +60,7 @@ jobs:
         shell: bash
         run: |
           cd bin
-          zip -r "../gitstats_$VERSION_${{ matrix.os }}_${{ matrix.arch }}.zip" .
+          zip -r "../gitstats_${VERSION}_${{ matrix.os }}_${{ matrix.arch }}.zip" .
           cd ..
 
       - name: Upload artifact
