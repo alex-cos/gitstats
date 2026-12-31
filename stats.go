@@ -32,6 +32,23 @@ func IsInExcludePaths(path string) bool {
 	return false
 }
 
+// Add accumulates the counts of other.
+func (s *Statistic) Add(other *Statistic) {
+	s.Commits += other.Commits
+	s.ModifiedFiles += other.ModifiedFiles
+	s.Additions += other.Additions
+	s.Deletions += other.Deletions
+}
+
+// entry returns the statistic of key, creating it from initial when absent.
+func entry[K comparable](totals map[K]*Statistic, key K, initial *Statistic) *Statistic {
+	if s, ok := totals[key]; ok {
+		return s
+	}
+	totals[key] = initial
+	return initial
+}
+
 func ProduceStats(commits Commits) *Statistics {
 	statistics := Statistics{
 		HasWhen:    true,
@@ -91,35 +108,11 @@ func AggregByDay(statistics *Statistics) *Statistics {
 		if day.After(maximum) {
 			maximum = day
 		}
-		_, ok := aggreg[day]
-		if ok {
-			aggreg[day].Commits += s.Commits
-			aggreg[day].ModifiedFiles += s.ModifiedFiles
-			aggreg[day].Additions += s.Additions
-			aggreg[day].Deletions += s.Deletions
-		} else {
-			aggreg[day] = &Statistic{
-				When:          day,
-				Commits:       s.Commits,
-				ModifiedFiles: s.ModifiedFiles,
-				Additions:     s.Additions,
-				Deletions:     s.Deletions,
-			}
-		}
+		entry(aggreg, day, &Statistic{When: day}).Add(s)
 	}
-	day := minimum
-	for day.Before(maximum) {
-		_, ok := aggreg[day]
-		if !ok {
-			aggreg[day] = &Statistic{
-				When:          day,
-				Commits:       0,
-				ModifiedFiles: 0,
-				Additions:     0,
-				Deletions:     0,
-			}
-		}
-		day = day.AddDate(0, 0, 1)
+	// Days without any commit are listed too.
+	for day := minimum; day.Before(maximum); day = day.AddDate(0, 0, 1) {
+		entry(aggreg, day, &Statistic{When: day})
 	}
 
 	// LocalTime stays false: these are dates, which a zone change would shift.
@@ -144,24 +137,8 @@ func AggregByAuthor(statistics *Statistics) *Statistics {
 	aggreg := map[string]*Statistic{}
 
 	for _, s := range statistics.Data {
-		author := Capitalize(s.Who)
-		_, ok := aggreg[author]
-		if ok {
-			aggreg[author].Commits += s.Commits
-			aggreg[author].ModifiedFiles += s.ModifiedFiles
-			aggreg[author].Additions += s.Additions
-			aggreg[author].Deletions += s.Deletions
-		} else {
-			aggreg[author] = &Statistic{
-				When:          time.Unix(0, 0),
-				Who:           s.Who,
-				Email:         s.Email,
-				Commits:       s.Commits,
-				ModifiedFiles: s.ModifiedFiles,
-				Additions:     s.Additions,
-				Deletions:     s.Deletions,
-			}
-		}
+		initial := &Statistic{When: time.Unix(0, 0), Who: s.Who, Email: s.Email}
+		entry(aggreg, Capitalize(s.Who), initial).Add(s)
 	}
 
 	results := Statistics{
@@ -183,110 +160,30 @@ func AggregByAuthor(statistics *Statistics) *Statistics {
 
 func HeatMapDayHour(statistics *Statistics) map[time.Weekday]map[int]*Statistic {
 	aggreg := map[time.Weekday]map[int]*Statistic{}
-
-	for _, s := range statistics.Data {
-		weekday := truncateToDay(s.When).Weekday()
-		hour := s.When.Hour()
-		_, ok := aggreg[weekday]
-		if ok {
-			_, ok := aggreg[weekday][hour]
-			if ok {
-				aggreg[weekday][hour].Commits += s.Commits
-				aggreg[weekday][hour].ModifiedFiles += s.ModifiedFiles
-				aggreg[weekday][hour].Additions += s.Additions
-				aggreg[weekday][hour].Deletions += s.Deletions
-			} else {
-				aggreg[weekday][hour] = &Statistic{
-					When:          time.Unix(0, 0),
-					Commits:       s.Commits,
-					ModifiedFiles: s.ModifiedFiles,
-					Additions:     s.Additions,
-					Deletions:     s.Deletions,
-				}
-			}
-		} else {
-			aggreg[weekday] = map[int]*Statistic{}
-			aggreg[weekday][hour] = &Statistic{
-				When:          time.Unix(0, 0),
-				Commits:       s.Commits,
-				ModifiedFiles: s.ModifiedFiles,
-				Additions:     s.Additions,
-				Deletions:     s.Deletions,
-			}
+	for i := time.Sunday; i <= time.Saturday; i++ {
+		aggreg[i] = map[int]*Statistic{}
+		for j := range 24 {
+			aggreg[i][j] = &Statistic{When: time.Unix(0, 0)}
 		}
 	}
-	for i := time.Sunday; i <= time.Saturday; i++ {
-		_, ok := aggreg[i]
-		if !ok {
-			aggreg[i] = map[int]*Statistic{}
-		}
-		for j := range 24 {
-			_, ok := aggreg[i][j]
-			if !ok {
-				aggreg[i][j] = &Statistic{
-					When:          time.Unix(0, 0),
-					Commits:       0,
-					ModifiedFiles: 0,
-					Additions:     0,
-					Deletions:     0,
-				}
-			}
-		}
+
+	for _, s := range statistics.Data {
+		aggreg[s.When.Weekday()][s.When.Hour()].Add(s)
 	}
 	return aggreg
 }
 
 func HeatMapMonthDay(statistics *Statistics) map[time.Month]map[time.Weekday]*Statistic {
 	aggreg := map[time.Month]map[time.Weekday]*Statistic{}
-
-	for _, s := range statistics.Data {
-		month := s.When.Month()
-		weekday := truncateToDay(s.When).Weekday()
-		_, ok := aggreg[month]
-		if ok {
-			_, ok := aggreg[month][weekday]
-			if ok {
-				aggreg[month][weekday].Commits += s.Commits
-				aggreg[month][weekday].ModifiedFiles += s.ModifiedFiles
-				aggreg[month][weekday].Additions += s.Additions
-				aggreg[month][weekday].Deletions += s.Deletions
-			} else {
-				aggreg[month][weekday] = &Statistic{
-					When:          time.Unix(0, 0),
-					Commits:       s.Commits,
-					ModifiedFiles: s.ModifiedFiles,
-					Additions:     s.Additions,
-					Deletions:     s.Deletions,
-				}
-			}
-		} else {
-			aggreg[month] = map[time.Weekday]*Statistic{}
-			aggreg[month][weekday] = &Statistic{
-				When:          time.Unix(0, 0),
-				Commits:       s.Commits,
-				ModifiedFiles: s.ModifiedFiles,
-				Additions:     s.Additions,
-				Deletions:     s.Deletions,
-			}
+	for i := time.January; i <= time.December; i++ {
+		aggreg[i] = map[time.Weekday]*Statistic{}
+		for j := time.Sunday; j <= time.Saturday; j++ {
+			aggreg[i][j] = &Statistic{When: time.Unix(0, 0)}
 		}
 	}
-	for i := time.January; i <= time.December; i++ {
-		_, ok := aggreg[i]
-		if !ok {
-			aggreg[i] = map[time.Weekday]*Statistic{}
-		}
-		for j := time.Sunday; j <= time.Saturday; j++ {
-			_, ok := aggreg[i][j]
-			if !ok {
-				aggreg[i][j] = &Statistic{
-					When:          time.Unix(0, 0),
-					Commits:       0,
-					ModifiedFiles: 0,
-					Additions:     0,
-					Deletions:     0,
-				}
-			}
-		}
+
+	for _, s := range statistics.Data {
+		aggreg[s.When.Month()][s.When.Weekday()].Add(s)
 	}
 	return aggreg
 }
