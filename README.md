@@ -78,6 +78,16 @@ Generate a month / day-of-week heatmap of commit activity (12 rows × 7 columns)
 gitstats hm-month --path /path/to/repo
 ```
 
+#### Heatmap options
+
+Both heatmaps count commits by default. `--metric` (or `-m`) shows the added or
+deleted lines instead: `commits`, `additions` or `deletions`.
+
+```bash
+gitstats hm-day --metric additions
+gitstats hm-month --metric deletions
+```
+
 #### `tags`
 
 List all tags of the repository.

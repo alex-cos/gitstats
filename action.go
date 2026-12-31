@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -85,6 +89,66 @@ func cmdByAuthor(flags []cli.Flag) *cli.Command {
 	}
 }
 
+// heatMapMetric returns how a heatmap cell shows the metric of that name, nil
+// being the number of commits, and whether it needs the file statistics.
+func heatMapMetric(name string) (func(*Statistic) string, bool, error) {
+	var count func(*Statistic) int64
+
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "commits":
+		return nil, false, nil
+	case "additions":
+		count = func(s *Statistic) int64 { return s.Additions }
+	case "deletions":
+		count = func(s *Statistic) int64 { return s.Deletions }
+	default:
+		return nil, false, errors.New("must be 'commits', 'additions' or 'deletions'")
+	}
+
+	display := func(s *Statistic) string {
+		return strconv.FormatInt(count(s), 10)
+	}
+
+	return display, true, nil
+}
+
+// heatMapFlags adds the flags of the heatmap commands to the common ones.
+func heatMapFlags(flags []cli.Flag) []cli.Flag {
+	all := append(slices.Clone(flags), &cli.StringFlag{
+		Name:    "metric",
+		Usage:   "value of the cells: 'commits', 'additions' or 'deletions'",
+		Aliases: []string{"m"},
+		Value:   "commits",
+		Validator: func(value string) error {
+			_, _, err := heatMapMetric(value)
+			return err
+		},
+	})
+	sort.Sort(cli.FlagsByName(all))
+
+	return all
+}
+
+// heatMapData reads what a heatmap command shows.
+func heatMapData(cmd *cli.Command) (*Statistics, func(*Statistic) string, error) {
+	display, withStats, err := heatMapMetric(cmd.String("metric"))
+	if err != nil {
+		return nil, nil, err
+	}
+	repo, err := Repository(cmd.String("path"), cmd.String("url"))
+	if err != nil {
+		return nil, nil, err
+	}
+	author := strings.ToLower(cmd.String("author"))
+	s, u := parseTimes(cmd)
+	commits, err := RetrieveCommits(repo, author, s, u, withStats)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return ProduceStats(commits), display, nil
+}
+
 func cmdHeatMapDayHour(flags []cli.Flag) *cli.Command {
 	return &cli.Command{
 		Name:      "hm-day",
@@ -92,21 +156,14 @@ func cmdHeatMapDayHour(flags []cli.Flag) *cli.Command {
 		UsageText: "gitstats hm-day <options>",
 		Aliases:   []string{"heatmap"},
 		Action: func(c context.Context, cmd *cli.Command) error {
-			repo, err := Repository(cmd.String("path"), cmd.String("url"))
+			statistics, display, err := heatMapData(cmd)
 			if err != nil {
 				return err
 			}
-			author := strings.ToLower(cmd.String("author"))
-			s, u := parseTimes(cmd)
-			commits, err := RetrieveCommits(repo, author, s, u, false)
-			if err != nil {
-				return err
-			}
-			statistics := ProduceStats(commits)
-			PrintHeatMapDayHour(HeatMapDayHour(statistics), nil)
+			PrintHeatMapDayHour(HeatMapDayHour(statistics), display)
 			return nil
 		},
-		Flags: flags,
+		Flags: heatMapFlags(flags),
 	}
 }
 
@@ -117,21 +174,14 @@ func cmdHeatMapMonthDay(flags []cli.Flag) *cli.Command {
 		UsageText: "gitstats hm-month <options>",
 		Aliases:   []string{"heatmap2"},
 		Action: func(c context.Context, cmd *cli.Command) error {
-			repo, err := Repository(cmd.String("path"), cmd.String("url"))
+			statistics, display, err := heatMapData(cmd)
 			if err != nil {
 				return err
 			}
-			author := strings.ToLower(cmd.String("author"))
-			s, u := parseTimes(cmd)
-			commits, err := RetrieveCommits(repo, author, s, u, false)
-			if err != nil {
-				return err
-			}
-			statistics := ProduceStats(commits)
-			PrintHeatMapMonthDay(HeatMapMonthDay(statistics), nil)
+			PrintHeatMapMonthDay(HeatMapMonthDay(statistics), display)
 			return nil
 		},
-		Flags: flags,
+		Flags: heatMapFlags(flags),
 	}
 }
 
